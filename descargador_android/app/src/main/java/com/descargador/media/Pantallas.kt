@@ -89,54 +89,78 @@ fun PantallaPrincipal(vm: PrincipalVM, alElegirCarpeta: (Uri) -> Unit) {
     val hoja by vm.hoja.collectAsStateWithLifecycle()
     var enlace by remember { mutableStateOf("") }
     var verAjustes by remember { mutableStateOf(false) }
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()
-    ) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         // Encabezado
-        Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Rojo), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Download, null, tint = androidx.compose.ui.graphics.Color.White)
+        Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Rojo), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Download, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(26.dp))
             }
-            Spacer(Modifier.width(10.dp))
-            Text("Descargador", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = { Gestor.limpiarFinalizadas() }) { Text("🧹", fontSize = 18.sp) }
-            IconButton(onClick = { verAjustes = true }) { Icon(Icons.Default.Settings, "Ajustes") }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Descargador", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Videos y música desde cualquier app", fontSize = 12.sp, color = suave)
+            }
+            IconButton(onClick = { verAjustes = true }) { Icon(Icons.Default.Settings, "Ajustes", modifier = Modifier.size(26.dp)) }
         }
 
-        // Pegar un enlace a mano (la forma normal es "Compartir" desde otra app)
-        Row(Modifier.fillMaxWidth().padding(16.dp, 0.dp, 16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = enlace, onValueChange = { enlace = it }, singleLine = true, shape = RoundedCornerShape(24.dp),
-                placeholder = { Text("Pega un enlace o usa Compartir") }, modifier = Modifier.weight(1f),
-                trailingIcon = {
-                    IconButton(onClick = { enlace = leerPortapapeles(ctx) }) { Icon(Icons.Default.ContentPaste, "Pegar") }
-                },
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = { vm.recibirEnlace(enlace); enlace = "" }, enabled = enlace.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Rojo),
-            ) { Text("Ir") }
+        // Tarjeta principal: pegar un enlace
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp), shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Descargar un video o audio", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(2.dp))
+                Text("Pega el enlace aquí. O, más fácil: en la otra app pulsa Compartir y elige Descargador.", fontSize = 13.sp, color = suave)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = enlace, onValueChange = { enlace = it }, singleLine = true, shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("https://…") }, modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        TextButton(onClick = { enlace = leerPortapapeles(ctx) }) {
+                            Icon(Icons.Default.ContentPaste, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Pegar")
+                        }
+                    },
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { vm.recibirEnlace(enlace); enlace = "" }, enabled = enlace.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Rojo), shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                ) { Text("Analizar enlace", fontWeight = FontWeight.Bold) }
+            }
         }
 
         // Cola
-        Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Cola de descargas", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            val activas = tareas.count { !it.estado.finalizado }
-            Text("$activas activas · ${Ajustes.maxSimultaneas} a la vez", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(Modifier.padding(20.dp, 12.dp, 8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Cola de descargas", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                val activas = tareas.count { !it.estado.finalizado }
+                Text("$activas activas · ${Ajustes.maxSimultaneas} a la vez (se cambia en Ajustes)", color = suave, fontSize = 12.sp)
+            }
+            if (tareas.any { it.estado.finalizado }) TextButton(onClick = { Gestor.limpiarFinalizadas() }) { Text("Limpiar") }
         }
         if (tareas.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
-                Text(
-                    "Aún no hay descargas.\nEn YouTube, TikTok, Instagram… pulsa Compartir y elige Descargador.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+            Column(Modifier.fillMaxSize().padding(28.dp, 24.dp), horizontalAlignment = Alignment.Start) {
+                Text("Aún no hay descargas", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Spacer(Modifier.height(10.dp))
+                listOf(
+                    "1. Abre el video en YouTube, TikTok, Instagram o tu navegador.",
+                    "2. Pulsa Compartir y elige Descargador.",
+                    "3. Elige Video o Audio y la calidad: Más baja o Más alta.",
+                    "4. Lo verás aquí avanzando. Se guarda en Descargas.",
+                ).forEach { Text(it, color = suave, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp)) }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(tareas.reversed(), key = { it.id }) { TarjetaTarea(it) }
-            }
+            LazyColumn(
+                Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) { items(tareas.reversed(), key = { it.id }) { TarjetaTarea(it) } }
         }
     }
 
@@ -382,8 +406,20 @@ private fun DialogoAjustes(alCerrar: () -> Unit, alElegirCarpeta: (Uri) -> Unit)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                Text("Cuenta de YouTube", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (Cookies.conectada) "Sesión guardada ✓" else "Si YouTube dice que debes iniciar sesión o confirmar que no eres un robot, inicia sesión aquí (mejor con una cuenta secundaria).",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { ctx.startActivity(Intent(ctx, LoginYoutubeActivity::class.java)) }) {
+                        Text(if (Cookies.conectada) "Cambiar cuenta" else "Iniciar sesión")
+                    }
+                    if (Cookies.conectada) OutlinedButton(onClick = { Cookies.borrar(ctx) }) { Text("Quitar") }
+                }
+                Spacer(Modifier.height(14.dp))
                 Text("Motor de descargas", fontWeight = FontWeight.SemiBold)
-                Text("Si un sitio deja de funcionar, actualiza el motor (yt-dlp).", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("Se actualiza solo una vez al día. Si un sitio deja de funcionar, actualízalo aquí.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 OutlinedButton(onClick = {
                     estadoMotor = "Actualizando…"
                     ambito.launch {

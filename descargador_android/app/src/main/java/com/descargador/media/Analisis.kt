@@ -23,6 +23,7 @@ object Analisis {
             req.addOption("--dump-single-json")
             req.addOption("--no-playlist")
             req.addOption("--no-warnings")
+            Motor.preparar(req, url)
             val salida = YoutubeDL.getInstance().execute(req).out
             val inicio = salida.indexOf('{')
             if (inicio < 0) throw IllegalStateException("No se pudo leer la información del video.")
@@ -84,7 +85,9 @@ object Analisis {
         val m = (mensaje ?: "").lowercase()
         return when {
             "unsupported url" in m -> "Este enlace no es de un video compatible."
-            "private" in m || "sign in" in m || "login" in m -> "El video es privado o pide iniciar sesión."
+            "not a bot" in m || "confirm you" in m || "sign in" in m ->
+                "YouTube pide comprobar que no eres un robot. Ve a Ajustes → Cuenta de YouTube e inicia sesión (mejor con una cuenta secundaria)."
+            "private" in m || "login" in m -> "El video es privado o pide iniciar sesión."
             "unavailable" in m || "removed" in m -> "El video no está disponible."
             "network" in m || "timed out" in m || "unable to download" in m || "resolve" in m -> "No se pudo conectar. Revisa tu internet."
             "ffmpeg" in m -> "Falló la conversión con ffmpeg."

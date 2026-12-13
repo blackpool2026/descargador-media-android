@@ -193,6 +193,7 @@ object Gestor {
 
     private fun construir(t: Tarea, dir: File): YoutubeDLRequest {
         val r = YoutubeDLRequest(t.url)
+        Motor.preparar(r, t.url)
         r.addOption("--no-playlist")
         r.addOption("--no-mtime")
         r.addOption("--windows-filenames")

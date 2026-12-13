@@ -1,6 +1,7 @@
 package com.descargador.media
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -32,5 +33,12 @@ fun TemaApp(contenido: @Composable () -> Unit) {
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
-    MaterialTheme(colorScheme = if (oscuro) Oscuro else Claro, content = contenido)
+    MaterialTheme(colorScheme = if (oscuro) Oscuro else Claro) {
+        androidx.compose.material3.Surface(
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+            content = contenido,
+        )
+    }
 }
