@@ -12,7 +12,7 @@
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Descargador"
+        android:label="Abyssal"
         android:theme="@style/Tema"
         android:usesCleartextTraffic="true">
 
@@ -25,7 +25,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Compartir" desde YouTube, TikTok, Instagram, el navegador, etc. -->
+        </activity>
+
+        <!-- "Compartir → Abyssal": ventana pequeña, sin abrir la app -->
+        <activity
+            android:name=".CompartirActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/TemaTranslucido"
+            android:label="Abyssal">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "DescargadorMedia"
+rootProject.name = "Abyssal"
 include(":app")

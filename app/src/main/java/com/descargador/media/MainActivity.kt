@@ -19,7 +19,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pedirPermisoNotificaciones()
-        if (savedInstanceState == null) procesar(intent)
         setContent {
             TemaApp {
                 PantallaPrincipal(vm = vm, alElegirCarpeta = { uri -> guardarCarpeta(uri) })
@@ -30,19 +29,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Cookies.refrescar(this)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        procesar(intent)
-    }
-
-    /** "Compartir" desde otra app llega aquí como texto. */
-    private fun procesar(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
-            vm.recibirEnlace(intent.getStringExtra(Intent.EXTRA_TEXT))
-        }
     }
 
     private fun pedirPermisoNotificaciones() {

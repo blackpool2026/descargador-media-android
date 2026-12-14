@@ -84,6 +84,12 @@ object Gestor {
         }
     }
 
+    /** Quita una descarga de la lista (no borra el archivo guardado). */
+    fun quitar(id: String) {
+        _tareas.update { lista -> lista.filter { it.id != id || !it.estado.finalizado } }
+        guardarCola()
+    }
+
     fun limpiarFinalizadas() {
         _tareas.update { lista -> lista.filter { !it.estado.finalizado } }
         guardarCola()

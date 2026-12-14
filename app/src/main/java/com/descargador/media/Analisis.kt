@@ -42,8 +42,8 @@ object Analisis {
         if (formatos != null) {
             for (i in 0 until formatos.length()) {
                 val f = formatos.optJSONObject(i) ?: continue
-                val vcodec = f.optString("vcodec", "none")
-                val acodec = f.optString("acodec", "none")
+                val vcodec = f.optString("vcodec", "unknown")
+                val acodec = f.optString("acodec", "unknown")
                 val altura = f.optInt("height", 0)
                 var peso = f.optLong("filesize", 0L)
                 var exacto = peso > 0

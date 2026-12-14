@@ -27,7 +27,7 @@ class LoginYoutubeActivity : ComponentActivity() {
             text = "1) Inicia sesión en YouTube (mejor con una cuenta secundaria).\n2) Cuando veas tu cuenta, pulsa «Guardar sesión»."
             setTextColor(Color.WHITE); textSize = 13f
         }
-        val boton = Button(this).apply { text = "Guardar sesión"; setBackgroundColor(Color.parseColor("#E11D2E")); setTextColor(Color.WHITE) }
+        val boton = Button(this).apply { text = "Guardar sesión"; setBackgroundColor(Color.parseColor("#E8E4DA")); setTextColor(Color.parseColor("#0B0B0C")) }
         barra.addView(ayuda)
         barra.addView(boton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 12; gravity = Gravity.CENTER })
 

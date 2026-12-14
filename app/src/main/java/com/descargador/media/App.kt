@@ -52,7 +52,7 @@ class App : Application() {
         super.onCreate()
         Ajustes.iniciar(this)
         Cookies.refrescar(this)
-        val canal = NotificationChannel(ServicioDescarga.CANAL, "Descargas", NotificationManager.IMPORTANCE_LOW)
+        val canal = NotificationChannel(ServicioDescarga.CANAL, "Descargas de Abyssal", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(canal)
         Gestor.iniciar(this)
         Motor.iniciar(this)

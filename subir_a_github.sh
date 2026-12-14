@@ -6,7 +6,7 @@ if [ -z "$1" ]; then echo "Falta la dirección del repositorio. Ejemplo:"; echo 
 pkg install -y git >/dev/null 2>&1 || true
 [ -d .git ] || git init
 git add -A
-git commit -m "Descargador Android" || true
+git commit -m "Abyssal" || true
 git branch -M main
 git remote remove origin 2>/dev/null || true
 git remote add origin "$1"

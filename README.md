@@ -1,7 +1,7 @@
-# Descargador de Audio y Video — Android
+# Abyssal — descargador de audio y video para Android
 
 Versión Android del programa de Windows. En vez de detectar enlaces solo, **compartes el video desde cualquier
-app** (YouTube, TikTok, Instagram, el navegador…) → "Descargador" → eliges la calidad más baja, la más alta u otra.
+app** (YouTube, TikTok, Instagram, el navegador…) → "Abyssal" → una ventana pequeña (sin abrir la app) para eliges la calidad más baja, la más alta u otra.
 
 ## Qué hace
 * Hoja inferior al compartir: miniatura, título, Video / Audio (MP3 o M4A) y botones **Más baja** / **Más alta** (con peso) + "Elegir otra calidad".
@@ -23,4 +23,4 @@ Requiere Android 10 o superior.
 4. Si falla la compilación: abre el job fallido y copia el error para corregirlo.
 
 ## Probar
-Abre un video en YouTube → Compartir → Descargador. La primera vez el motor tarda unos segundos en prepararse.
+Abre un video en YouTube → Compartir → Abyssal. La primera vez el motor tarda unos segundos en prepararse.

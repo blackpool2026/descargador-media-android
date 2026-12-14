@@ -50,7 +50,7 @@ class ServicioDescarga : Service() {
     private fun notificacion(texto: String, progreso: Int, indeterminado: Boolean): Notification =
         NotificationCompat.Builder(this, CANAL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Descargador")
+            .setContentTitle("Abyssal")
             .setContentText(texto)
             .setProgress(100, progreso, indeterminado)
             .setOngoing(true)

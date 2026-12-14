@@ -6,20 +6,20 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,47 +29,65 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,92 +98,125 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// ======================================================================== pantalla principal
+// ======================================================================== estructura: 3 pestañas
 
 @Composable
 fun PantallaPrincipal(vm: PrincipalVM, alElegirCarpeta: (Uri) -> Unit) {
+    var pestana by rememberSaveable { mutableIntStateOf(0) }
+    val hoja by vm.hoja.collectAsStateWithLifecycle()
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Box(Modifier.weight(1f)) {
+            when (pestana) {
+                0 -> PestanaDescargar(vm)
+                1 -> PestanaBiblioteca()
+                else -> PestanaAjustes(alElegirCarpeta)
+            }
+        }
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            val colores = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.onPrimary, selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            listOf(
+                Triple("Descargar", Icons.Default.Download, 0),
+                Triple("Biblioteca", Icons.Default.VideoLibrary, 1),
+                Triple("Ajustes", Icons.Default.Settings, 2),
+            ).forEach { (texto, icono, i) ->
+                NavigationBarItem(
+                    selected = pestana == i, onClick = { pestana = i }, icon = { Icon(icono, texto) },
+                    label = { Text(texto, fontSize = 12.sp) }, colors = colores,
+                )
+            }
+        }
+    }
+    hoja?.let { HojaEnlace(it, alCerrar = { vm.cerrarHoja() }, alDescargar = { info, op -> vm.descargar(info, op) }) }
+}
+
+// ======================================================================== pestaña Descargar
+
+@Composable
+private fun PestanaDescargar(vm: PrincipalVM) {
     val ctx = LocalContext.current
     val tareas by Gestor.tareas.collectAsStateWithLifecycle()
-    val hoja by vm.hoja.collectAsStateWithLifecycle()
     var enlace by remember { mutableStateOf("") }
-    var verAjustes by remember { mutableStateOf(false) }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    val cola = tareas.filter { it.estado != Estado.COMPLETADO }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        // Encabezado
-        Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 8.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Rojo), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Download, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(26.dp))
+    fun ir() { if (enlace.isNotBlank()) { vm.recibirEnlace(enlace); enlace = "" } }
+
+    Column(Modifier.fillMaxSize()) {
+        // Cabecera con marca
+        Row(Modifier.fillMaxWidth().padding(20.dp, 16.dp, 20.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.logo_baja), null, Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text("ABYSSAL", fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+                Text("Videos y música de cualquier app", fontSize = 12.sp, color = suave)
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Descargador", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Videos y música desde cualquier app", fontSize = 12.sp, color = suave)
-            }
-            IconButton(onClick = { verAjustes = true }) { Icon(Icons.Default.Settings, "Ajustes", modifier = Modifier.size(26.dp)) }
         }
 
-        // Tarjeta principal: pegar un enlace
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp), shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        // Barra grande: pegar / ir
+        Row(
+            Modifier.fillMaxWidth().padding(20.dp, 14.dp).clip(RoundedCornerShape(32.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(32.dp)),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Descargar un video o audio", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(Modifier.height(2.dp))
-                Text("Pega el enlace aquí. O, más fácil: en la otra app pulsa Compartir y elige Descargador.", fontSize = 13.sp, color = suave)
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = enlace, onValueChange = { enlace = it }, singleLine = true, shape = RoundedCornerShape(16.dp),
-                    placeholder = { Text("https://…") }, modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        TextButton(onClick = { enlace = leerPortapapeles(ctx) }) {
-                            Icon(Icons.Default.ContentPaste, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Pegar")
-                        }
-                    },
+            Icon(Icons.Default.Download, null, tint = suave, modifier = Modifier.padding(start = 18.dp))
+            TextField(
+                value = enlace, onValueChange = { enlace = it }, singleLine = true, modifier = Modifier.weight(1f),
+                placeholder = { Text("Pega un enlace", color = suave) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { ir() }),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
+            Box(
+                Modifier.padding(6.dp).size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable {
+                    if (enlace.isBlank()) enlace = leerPortapapeles(ctx) else ir()
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (enlace.isBlank()) Icons.Default.ContentPaste else Icons.Default.ArrowForward,
+                    if (enlace.isBlank()) "Pegar" else "Analizar", tint = MaterialTheme.colorScheme.onPrimary,
                 )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = { vm.recibirEnlace(enlace); enlace = "" }, enabled = enlace.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Rojo), shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                ) { Text("Analizar enlace", fontWeight = FontWeight.Bold) }
             }
         }
 
-        // Cola
-        Row(Modifier.padding(20.dp, 12.dp, 8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(24.dp, 8.dp, 12.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Cola de descargas", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                val activas = tareas.count { !it.estado.finalizado }
-                Text("$activas activas · ${Ajustes.maxSimultaneas} a la vez (se cambia en Ajustes)", color = suave, fontSize = 12.sp)
+                Text("En curso", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("${cola.count { !it.estado.finalizado }} activas · ${Ajustes.maxSimultaneas} a la vez", color = suave, fontSize = 12.sp)
             }
-            if (tareas.any { it.estado.finalizado }) TextButton(onClick = { Gestor.limpiarFinalizadas() }) { Text("Limpiar") }
+            if (cola.any { it.estado == Estado.CANCELADO }) TextButton(onClick = { Gestor.limpiarFinalizadas() }) { Text("Limpiar") }
         }
-        if (tareas.isEmpty()) {
-            Column(Modifier.fillMaxSize().padding(28.dp, 24.dp), horizontalAlignment = Alignment.Start) {
-                Text("Aún no hay descargas", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+
+        if (cola.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(28.dp, 20.dp)) {
+                Text("Nada en la cola", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
                 listOf(
-                    "1. Abre el video en YouTube, TikTok, Instagram o tu navegador.",
-                    "2. Pulsa Compartir y elige Descargador.",
-                    "3. Elige Video o Audio y la calidad: Más baja o Más alta.",
-                    "4. Lo verás aquí avanzando. Se guarda en Descargas.",
-                ).forEach { Text(it, color = suave, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+                    "Abre un video en YouTube, TikTok, Instagram o Facebook.",
+                    "Pulsa Compartir y elige Abyssal.",
+                    "Elige Video o Audio y la calidad. Listo.",
+                ).forEachIndexed { i, t ->
+                    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+                        Text("${i + 1}", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+                        Text(t, color = suave, fontSize = 14.sp)
+                    }
+                }
             }
         } else {
             LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) { items(tareas.reversed(), key = { it.id }) { TarjetaTarea(it) } }
+            ) { items(cola.reversed(), key = { it.id }) { TarjetaTarea(it) } }
         }
     }
-
-    hoja?.let { HojaEnlace(it, alCerrar = { vm.cerrarHoja() }, alDescargar = { info, op -> vm.descargar(info, op) }) }
-    if (verAjustes) DialogoAjustes(alCerrar = { verAjustes = false }, alElegirCarpeta = alElegirCarpeta)
 }
 
 private fun leerPortapapeles(ctx: Context): String {
@@ -179,7 +230,7 @@ private fun leerPortapapeles(ctx: Context): String {
 private fun TarjetaTarea(t: Tarea) {
     val ctx = LocalContext.current
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
@@ -187,31 +238,39 @@ private fun TarjetaTarea(t: Tarea) {
             Row(verticalAlignment = Alignment.Top) {
                 AsyncImage(
                     model = t.miniatura.ifBlank { null }, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(84.dp, 50.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.size(88.dp, 52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(t.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Spacer(Modifier.height(4.dp))
-                    Pastilla(t.estado)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Pastilla(t.estado)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (t.esAudio) "${t.formatoAudio.uppercase()} · ${t.kbps} kbps" else if (t.altura > 0) "${t.altura}p" else "Mejor calidad",
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            if (!t.estado.finalizado || t.estado == Estado.COMPLETADO) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { (t.progreso / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                    color = colorEstado(t.estado), trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
-            }
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = { (t.progreso / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                color = colorEstado(t.estado), trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
             val detalle = when {
                 t.mensaje.isNotBlank() -> t.mensaje
-                t.estado == Estado.DESCARGANDO -> "${t.progreso.toInt()} %  ·  ETA ${Formato.eta(t.etaSeg)}"
+                t.estado == Estado.DESCARGANDO -> "${t.progreso.toInt()} %  ·  quedan ${Formato.eta(t.etaSeg)}"
                 t.estado == Estado.EN_COLA -> "Esperando su turno…"
                 else -> ""
             }
             if (detalle.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
-                Text(detalle, fontSize = 12.sp, color = if (t.estado == Estado.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    detalle, fontSize = 12.sp,
+                    color = if (t.estado == Estado.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 when (t.estado) {
@@ -223,7 +282,10 @@ private fun TarjetaTarea(t: Tarea) {
                         AccionTexto("Reanudar", Icons.Default.PlayArrow) { Gestor.reanudar(t.id) }
                         AccionTexto("Cancelar", Icons.Default.Close) { Gestor.cancelar(t.id) }
                     }
-                    Estado.ERROR, Estado.CANCELADO -> AccionTexto("Reintentar", Icons.Default.Refresh) { Gestor.reanudar(t.id) }
+                    Estado.ERROR, Estado.CANCELADO -> {
+                        AccionTexto("Reintentar", Icons.Default.Refresh) { Gestor.reanudar(t.id) }
+                        AccionTexto("Quitar", Icons.Default.Delete) { Gestor.quitar(t.id) }
+                    }
                     Estado.COMPLETADO -> if (t.uriFinal.isNotBlank()) AccionTexto("Abrir", Icons.Default.FolderOpen) { abrirArchivo(ctx, t) }
                     Estado.PROCESANDO -> {}
                 }
@@ -233,7 +295,7 @@ private fun TarjetaTarea(t: Tarea) {
 }
 
 @Composable
-private fun AccionTexto(texto: String, icono: androidx.compose.ui.graphics.vector.ImageVector, alPulsar: () -> Unit) {
+private fun AccionTexto(texto: String, icono: ImageVector, alPulsar: () -> Unit) {
     TextButton(onClick = alPulsar) {
         Icon(icono, null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
@@ -242,11 +304,11 @@ private fun AccionTexto(texto: String, icono: androidx.compose.ui.graphics.vecto
 }
 
 @Composable
-private fun colorEstado(e: Estado) = when (e) {
-    Estado.COMPLETADO -> androidx.compose.ui.graphics.Color(0xFF16A34A)
+private fun colorEstado(e: Estado): Color = when (e) {
+    Estado.COMPLETADO -> VerdeApagado
     Estado.ERROR -> MaterialTheme.colorScheme.error
-    Estado.PAUSADO, Estado.CANCELADO -> androidx.compose.ui.graphics.Color(0xFFD97706)
-    else -> Rojo
+    Estado.PAUSADO, Estado.CANCELADO -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> MaterialTheme.colorScheme.secondary
 }
 
 @Composable
@@ -254,7 +316,7 @@ private fun Pastilla(e: Estado) {
     val c = colorEstado(e)
     Text(
         e.texto, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.15f)).padding(8.dp, 3.dp),
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.14f)).padding(8.dp, 3.dp),
     )
 }
 
@@ -268,172 +330,166 @@ private fun abrirArchivo(ctx: Context, t: Tarea) {
     } catch (_: Throwable) {}
 }
 
-// ======================================================================== hoja inferior (Compartir)
+// ======================================================================== pestaña Biblioteca
 
 @Composable
-private fun HojaEnlace(hoja: Hoja, alCerrar: () -> Unit, alDescargar: (InfoVideo, Opcion) -> Unit) {
-    val estado = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = alCerrar, sheetState = estado, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(20.dp, 0.dp, 20.dp, 20.dp)) {
-            when (hoja) {
-                is Hoja.Analizando -> {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(color = Rojo, modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.width(14.dp))
-                        Text("Analizando el video…")
-                    }
-                }
-                is Hoja.Fallo -> {
-                    Text(hoja.mensaje, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 24.dp))
-                    OutlinedButton(onClick = alCerrar, modifier = Modifier.fillMaxWidth()) { Text("Cerrar") }
-                }
-                is Hoja.Lista -> ContenidoFicha(hoja.info, alDescargar)
-            }
-        }
-    }
-}
+private fun PestanaBiblioteca() {
+    val ctx = LocalContext.current
+    val tareas by Gestor.tareas.collectAsStateWithLifecycle()
+    val listas = tareas.filter { it.estado == Estado.COMPLETADO }.reversed()
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
 
-@Composable
-private fun ContenidoFicha(info: InfoVideo, alDescargar: (InfoVideo, Opcion) -> Unit) {
-    var audio by remember { mutableStateOf(false) }
-    var mostrarOtras by remember { mutableStateOf(false) }
-    var elegida by remember { mutableStateOf<Opcion?>(null) }
-    val opciones = if (audio) Analisis.opcionesAudio(info.duracionSeg, Ajustes.formatoAudio) else info.opcionesVideo
-    val masBaja = opciones.first()
-    val masAlta = opciones.last()
-
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.Top) {
-            AsyncImage(
-                model = info.miniatura.ifBlank { null }, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(120.dp, 68.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(info.titulo, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (info.autor.isNotBlank()) Text(info.autor, color = Rojo, fontSize = 13.sp, maxLines = 1)
-                Text(Formato.duracion(info.duracionSeg), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !audio, onClick = { audio = false; elegida = null }, label = { Text("Video") })
-            FilterChip(selected = audio, onClick = { audio = true; elegida = null }, label = { Text("Audio · ${Ajustes.formatoAudio.uppercase()}") })
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("¿Qué calidad prefieres?", fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BotonCalidad("Más baja", masBaja, Modifier.weight(1f), principal = false) { alDescargar(info, masBaja) }
-            BotonCalidad("Más alta", masAlta, Modifier.weight(1f), principal = true) { alDescargar(info, masAlta) }
-        }
-        if (opciones.size > 2) {
-            TextButton(onClick = { mostrarOtras = !mostrarOtras }) { Text(if (mostrarOtras) "Ocultar otras calidades" else "Elegir otra calidad") }
-            if (mostrarOtras) {
-                opciones.forEach { op ->
+    Column(Modifier.fillMaxSize()) {
+        Text("Biblioteca", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(24.dp, 20.dp, 24.dp, 4.dp))
+        Text("${listas.size} descargados", color = suave, fontSize = 12.sp, modifier = Modifier.padding(24.dp, 0.dp, 24.dp, 8.dp))
+        if (listas.isEmpty()) {
+            Text("Aquí aparecerá lo que descargues.", color = suave, modifier = Modifier.padding(24.dp))
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp)) {
+                items(listas, key = { it.id }) { t ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { elegida = op }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { abrirArchivo(ctx, t) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = elegida == op, onClick = { elegida = op })
-                        Text(op.etiqueta, modifier = Modifier.weight(1f))
-                        Text(op.textoPeso, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        AsyncImage(
+                            model = t.miniatura.ifBlank { null }, contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(96.dp, 56.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(t.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (t.esAudio) Icons.Default.MusicNote else Icons.Default.Movie, null, tint = suave, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (t.esAudio) "${t.formatoAudio.uppercase()} · ${t.kbps} kbps" else if (t.altura > 0) "${t.altura}p" else "Video",
+                                    color = suave, fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        IconButton(onClick = { Gestor.quitar(t.id) }) { Icon(Icons.Default.Delete, "Quitar de la lista", tint = suave) }
                     }
                 }
-                Button(
-                    onClick = { elegida?.let { alDescargar(info, it) } }, enabled = elegida != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = Rojo), modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                ) { Text("Descargar la elegida") }
             }
         }
     }
 }
 
-@Composable
-private fun BotonCalidad(titulo: String, op: Opcion, modificador: Modifier, principal: Boolean, alPulsar: () -> Unit) {
-    val contenido: @Composable () -> Unit = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(titulo, fontWeight = FontWeight.Bold)
-            Text("${op.etiqueta} · ${op.textoPeso}", fontSize = 11.sp)
-        }
-    }
-    if (principal) Button(onClick = alPulsar, modifier = modificador.height(64.dp), colors = ButtonDefaults.buttonColors(containerColor = Rojo), content = { contenido() })
-    else OutlinedButton(onClick = alPulsar, modifier = modificador.height(64.dp), content = { contenido() })
-}
-
-// ======================================================================== ajustes
+// ======================================================================== pestaña Ajustes
 
 @Composable
-private fun DialogoAjustes(alCerrar: () -> Unit, alElegirCarpeta: (Uri) -> Unit) {
+private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
     var estadoMotor by remember { mutableStateOf("") }
-    val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) alElegirCarpeta(uri) }
+    var dialogo by remember { mutableStateOf("") }
+    val selector = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> if (uri != null) alElegirCarpeta(uri) }
 
+    val nombreTema = mapOf("dark" to "Oscuro", "light" to "Claro", "system" to "Sistema")[Ajustes.tema] ?: "Oscuro"
+    val carpeta = if (Ajustes.destino.isBlank()) "Descargas / DescargadorMedia" else Uri.parse(Ajustes.destino).lastPathSegment.orEmpty()
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Text("Ajustes", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(24.dp, 20.dp, 24.dp, 8.dp))
+
+        Seccion("Descarga")
+        Fila("Carpeta de descargas", carpeta, Icons.Default.Folder) { dialogo = "carpeta" }
+        Fila("Descargas a la vez", "${Ajustes.maxSimultaneas}", Icons.Default.Tune) { dialogo = "simultaneas" }
+        Fila("Formato de audio", Ajustes.formatoAudio.uppercase(), Icons.Default.MusicNote) { dialogo = "audio" }
+
+        Seccion("Apariencia")
+        Fila("Tema", nombreTema, Icons.Default.DarkMode) { dialogo = "tema" }
+
+        Seccion("Cuenta")
+        Fila(
+            "Cuenta de YouTube", if (Cookies.conectada) "Sesión guardada" else "No conectada", Icons.Default.AccountCircle,
+        ) { ctx.startActivity(Intent(ctx, LoginYoutubeActivity::class.java)) }
+        if (Cookies.conectada) Fila("Quitar sesión de YouTube", "", Icons.Default.Close) { Cookies.borrar(ctx) }
+        Text(
+            "Si YouTube dice que debes iniciar sesión o confirmar que no eres un robot, inicia sesión aquí (mejor con una cuenta secundaria).",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp, 0.dp, 24.dp, 4.dp),
+        )
+
+        Seccion("Motor")
+        Fila("Actualizar motor (yt-dlp)", estadoMotor, Icons.Default.SystemUpdate) {
+            estadoMotor = "Actualizando…"
+            ambito.launch {
+                estadoMotor = withContext(Dispatchers.IO) {
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(ctx)
+                        "Actualizado"
+                    } catch (e: Throwable) {
+                        "Sin conexión"
+                    }
+                }
+            }
+        }
+
+        Seccion("Información")
+        Fila("Abyssal", "v0.4", Icons.Default.Info) {}
+    }
+
+    when (dialogo) {
+        "carpeta" -> DialogoOpciones(
+            "Carpeta de descargas", listOf("descargas" to "Descargas / DescargadorMedia", "otra" to "Elegir otra carpeta…"),
+            if (Ajustes.destino.isBlank()) "descargas" else "otra", { dialogo = "" },
+        ) { if (it == "descargas") Ajustes.ponerDestino("") else selector.launch(null) }
+        "simultaneas" -> DialogoOpciones(
+            "Descargas a la vez", Ajustes.LIMITES.map { "$it" to "$it" }, "${Ajustes.maxSimultaneas}", { dialogo = "" },
+        ) { Ajustes.ponerSimultaneas(it.toInt()); Gestor.limiteCambiado() }
+        "audio" -> DialogoOpciones(
+            "Formato de audio", listOf("mp3" to "MP3", "m4a" to "M4A"), Ajustes.formatoAudio, { dialogo = "" },
+        ) { Ajustes.ponerFormatoAudio(it) }
+        "tema" -> DialogoOpciones(
+            "Tema", listOf("dark" to "Oscuro", "light" to "Claro", "system" to "Sistema"), Ajustes.tema, { dialogo = "" },
+        ) { Ajustes.ponerTema(it) }
+    }
+}
+
+@Composable
+private fun Seccion(titulo: String) {
+    Text(
+        titulo, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(24.dp, 18.dp, 24.dp, 4.dp),
+    )
+}
+
+@Composable
+private fun Fila(titulo: String, valor: String, icono: ImageVector, alPulsar: () -> Unit) {
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = alPulsar).padding(24.dp, 14.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icono, null, tint = suave, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(titulo, modifier = Modifier.weight(1f), fontSize = 15.sp)
+        if (valor.isNotBlank()) Text(valor, color = suave, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).width(130.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Icon(Icons.Default.ChevronRight, null, tint = suave, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun DialogoOpciones(
+    titulo: String, opciones: List<Pair<String, String>>, actual: String, alCerrar: () -> Unit, alElegir: (String) -> Unit,
+) {
     AlertDialog(
-        onDismissRequest = alCerrar,
-        confirmButton = { TextButton(onClick = alCerrar) { Text("Listo") } },
-        title = { Text("Ajustes") },
+        onDismissRequest = alCerrar, title = { Text(titulo) },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Carpeta de descargas", fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (Ajustes.destino.isBlank()) "Descargas / DescargadorMedia" else Uri.parse(Ajustes.destino).lastPathSegment.orEmpty(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { selector.launch(null) }) { Text("Elegir carpeta") }
-                    OutlinedButton(onClick = { Ajustes.ponerDestino("") }) { Text("Descargas") }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("Descargas al mismo tiempo", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Ajustes.LIMITES.forEach { n ->
-                        FilterChip(selected = Ajustes.maxSimultaneas == n, onClick = { Ajustes.ponerSimultaneas(n); Gestor.limiteCambiado() }, label = { Text("$n") })
+            Column {
+                opciones.forEach { (valor, nombre) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { alElegir(valor); alCerrar() }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = valor == actual, onClick = { alElegir(valor); alCerrar() },
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.secondary),
+                        )
+                        Text(nombre)
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Text("Formato de audio", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("mp3", "m4a").forEach { f ->
-                        FilterChip(selected = Ajustes.formatoAudio == f, onClick = { Ajustes.ponerFormatoAudio(f) }, label = { Text(f.uppercase()) })
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("Tema", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("dark" to "Oscuro", "light" to "Claro", "system" to "Sistema").forEach { (valor, nombre) ->
-                        FilterChip(selected = Ajustes.tema == valor, onClick = { Ajustes.ponerTema(valor) }, label = { Text(nombre) })
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("Cuenta de YouTube", fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (Cookies.conectada) "Sesión guardada ✓" else "Si YouTube dice que debes iniciar sesión o confirmar que no eres un robot, inicia sesión aquí (mejor con una cuenta secundaria).",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { ctx.startActivity(Intent(ctx, LoginYoutubeActivity::class.java)) }) {
-                        Text(if (Cookies.conectada) "Cambiar cuenta" else "Iniciar sesión")
-                    }
-                    if (Cookies.conectada) OutlinedButton(onClick = { Cookies.borrar(ctx) }) { Text("Quitar") }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text("Motor de descargas", fontWeight = FontWeight.SemiBold)
-                Text("Se actualiza solo una vez al día. Si un sitio deja de funcionar, actualízalo aquí.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                OutlinedButton(onClick = {
-                    estadoMotor = "Actualizando…"
-                    ambito.launch {
-                        estadoMotor = withContext(Dispatchers.IO) {
-                            try {
-                                YoutubeDL.getInstance().updateYoutubeDL(ctx)
-                                "Motor actualizado."
-                            } catch (e: Throwable) {
-                                "No se pudo actualizar: " + (e.message ?: "sin conexión")
-                            }
-                        }
-                    }
-                }) { Text("Actualizar yt-dlp") }
-                if (estadoMotor.isNotBlank()) Text(estadoMotor, fontSize = 12.sp)
             }
         },
     )
