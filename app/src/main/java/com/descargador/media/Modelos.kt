@@ -35,6 +35,8 @@ data class InfoVideo(
     val duracionSeg: Long,
     val miniatura: String,
     val opcionesVideo: List<Opcion>,
+    /** Archivo con la información ya leída; así la descarga no tiene que volver a pedirla a la página. */
+    val infoArchivo: String = "",
 )
 
 data class Tarea(
@@ -52,6 +54,7 @@ data class Tarea(
     val mensaje: String = "",
     val archivo: String = "",
     val uriFinal: String = "",
+    val infoArchivo: String = "",
 )
 
 object Formato {

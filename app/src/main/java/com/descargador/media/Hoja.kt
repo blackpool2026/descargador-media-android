@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlin.math.abs
 
 /** Ventana inferior para elegir Video/Audio y la calidad. La usan la app y la ventana pequeña de "Compartir". */
 @Composable
@@ -76,13 +77,15 @@ fun HojaEnlace(hoja: Hoja, alCerrar: () -> Unit, alDescargar: (InfoVideo, Opcion
     }
 }
 
+/** La opción que más se parece a la última calidad que elegiste. */
 private fun predeterminada(opciones: List<Opcion>, esAudio: Boolean): Opcion =
-    if (esAudio) opciones.getOrElse(1) { opciones.last() }
-    else opciones.firstOrNull { it.altura == 720 } ?: opciones.last()
+    if (esAudio) opciones.minByOrNull { abs(it.kbps - Ajustes.favKbps) } ?: opciones.last()
+    else if (Ajustes.favAltura <= 0) opciones.last()
+    else opciones.lastOrNull { it.altura in 1..Ajustes.favAltura } ?: opciones.first()
 
 @Composable
 private fun ContenidoFicha(info: InfoVideo, alDescargar: (InfoVideo, Opcion) -> Unit) {
-    var audio by remember { mutableStateOf(false) }
+    var audio by remember { mutableStateOf(Ajustes.favAudio) }
     val opciones = if (audio) Analisis.opcionesAudio(info.duracionSeg, Ajustes.formatoAudio) else info.opcionesVideo
     var elegida by remember(audio) { mutableStateOf(predeterminada(opciones, audio)) }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant

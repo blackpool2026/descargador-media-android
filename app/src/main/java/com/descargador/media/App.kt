@@ -8,12 +8,20 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Prepara el motor de descargas (yt-dlp + ffmpeg incluidos en la app). La primera vez tarda unos segundos. */
 object Motor {
     val listo = MutableStateFlow(false)
     @Volatile var error: String? = null
-    private lateinit var contexto: Application
+    lateinit var contexto: Application; private set
+    private val ocupados = AtomicInteger(0)
+
+    /** Marca que hay trabajo del motor en curso (para no actualizar yt-dlp justo en medio de una descarga). */
+    fun <T> ocupado(bloque: () -> T): T {
+        ocupados.incrementAndGet()
+        try { return bloque() } finally { ocupados.decrementAndGet() }
+    }
 
     fun iniciar(app: Application) {
         contexto = app
@@ -24,16 +32,22 @@ object Motor {
             } catch (e: Throwable) {
                 error = e.message ?: "No se pudo iniciar el motor de descargas."
             }
-            // El yt-dlp incluido en la app envejece: YouTube cambia seguido. Se actualiza solo una vez al día.
+            // El motor ya está listo: las descargas no esperan a la actualización.
+            listo.value = true
+            // El yt-dlp incluido en la app envejece (YouTube cambia seguido): se actualiza solo, una vez al día,
+            // en segundo plano y cuando no hay nada descargándose.
             try {
                 val sp = app.getSharedPreferences("motor", Context.MODE_PRIVATE)
-                val ahora = System.currentTimeMillis()
-                if (error == null && ahora - sp.getLong("ultima_actualizacion", 0L) > 24L * 3600 * 1000) {
-                    YoutubeDL.getInstance().updateYoutubeDL(app)
-                    sp.edit().putLong("ultima_actualizacion", ahora).apply()
+                if (error == null && System.currentTimeMillis() - sp.getLong("ultima_actualizacion", 0L) > 24L * 3600 * 1000) {
+                    Thread.sleep(15_000)
+                    var esperas = 0
+                    while (ocupados.get() > 0 && esperas < 180) { Thread.sleep(1000); esperas++ }
+                    if (ocupados.get() == 0) {
+                        YoutubeDL.getInstance().updateYoutubeDL(app)
+                        sp.edit().putLong("ultima_actualizacion", System.currentTimeMillis()).apply()
+                    }
                 }
             } catch (_: Throwable) {}
-            listo.value = true
         }.start()
     }
 

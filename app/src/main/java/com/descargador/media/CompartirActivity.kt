@@ -21,7 +21,15 @@ class CompartirActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) vm.recibirEnlace(intent?.getStringExtra(Intent.EXTRA_TEXT))
+        if (savedInstanceState == null) {
+            val directo = vm.recibirEnlace(intent?.getStringExtra(Intent.EXTRA_TEXT))
+            if (directo) {
+                // Descarga con un toque: empieza ya y vuelves a lo que estabas viendo, sin ventanas.
+                Toast.makeText(this, "Abyssal: descargando ${Ajustes.textoFavorita}", Toast.LENGTH_SHORT).show()
+                finish()
+                return
+            }
+        }
         setContent {
             TemaApp(conFondo = false) {
                 val hoja by vm.hoja.collectAsStateWithLifecycle()

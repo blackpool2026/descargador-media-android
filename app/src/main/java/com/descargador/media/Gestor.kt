@@ -28,6 +28,7 @@ import java.util.UUID
  */
 object Gestor {
     private const val MAX_REINTENTOS = 3
+    private const val VIGENCIA_INFO_MS = 5 * 3600 * 1000L
 
     private lateinit var app: Context
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -42,6 +43,7 @@ object Gestor {
     fun iniciar(ctx: Context) {
         app = ctx.applicationContext
         restaurar()
+        limpiarInfos()
     }
 
     // ------------------------------------------------------------------ acciones
@@ -50,6 +52,22 @@ object Gestor {
         val tarea = Tarea(
             id = UUID.randomUUID().toString(), url = info.url, titulo = info.titulo, miniatura = info.miniatura,
             esAudio = opcion.esAudio, altura = opcion.altura, kbps = opcion.kbps, formatoAudio = Ajustes.formatoAudio,
+            infoArchivo = info.infoArchivo,
+        )
+        _tareas.update { it + tarea }
+        guardarCola()
+        bombear()
+    }
+
+    /**
+     * "Descarga con un toque": se crea la descarga al instante con la calidad favorita y es el propio gestor quien
+     * lee el enlace y descarga, sin ventana ni espera. El título aparece en cuanto se lee la página.
+     */
+    fun agregarDirecto(url: String) {
+        val tarea = Tarea(
+            id = UUID.randomUUID().toString(), url = url, titulo = "", miniatura = "",
+            esAudio = Ajustes.favAudio, altura = if (Ajustes.favAudio) 0 else Ajustes.favAltura,
+            kbps = if (Ajustes.favAudio) Ajustes.favKbps else 0, formatoAudio = Ajustes.formatoAudio,
         )
         _tareas.update { it + tarea }
         guardarCola()
@@ -80,12 +98,14 @@ object Gestor {
             synchronized(lock) { cancelando += id; destruirProceso(id) }
         } else if (t.estado != Estado.PROCESANDO) {
             carpetaDe(id).deleteRecursively()
-            cambiar(id) { it.copy(estado = Estado.CANCELADO, mensaje = "Descarga cancelada.", progreso = 0f) }
+            borrarInfo(t.infoArchivo)
+            cambiar(id) { it.copy(estado = Estado.CANCELADO, mensaje = "Descarga cancelada.", progreso = 0f, infoArchivo = "") }
         }
     }
 
     /** Quita una descarga de la lista (no borra el archivo guardado). */
     fun quitar(id: String) {
+        buscar(id)?.let { if (it.estado.finalizado) borrarInfo(it.infoArchivo) }
         _tareas.update { lista -> lista.filter { it.id != id || !it.estado.finalizado } }
         guardarCola()
     }
@@ -124,29 +144,63 @@ object Gestor {
         try {
             Motor.listo.first { it }
             var intentos = 0
+            var sinInfo = false
             val dir = carpetaDe(id).apply { mkdirs() }
+
+            // Descarga directa: primero se lee el enlace (título, miniatura y calidad más parecida a la favorita).
+            val inicial = buscar(id) ?: return
+            if (inicial.titulo.isBlank()) {
+                cambiar(id) { it.copy(estado = Estado.DESCARGANDO, mensaje = "Leyendo el enlace…", etaSeg = 0) }
+                val lectura = try { Analisis.obtenerRapido(inicial.url, id) } catch (e: Throwable) { Result.failure<InfoVideo>(e) }
+                if (interrumpida(id, dir)) return
+                val info = lectura.getOrElse { e ->
+                    cambiar(id) { it.copy(estado = Estado.ERROR, mensaje = Analisis.explicarError(e.message), etaSeg = 0) }
+                    return
+                }
+                val op = Analisis.elegirOpcion(info, inicial.esAudio, inicial.altura, inicial.kbps, inicial.formatoAudio)
+                cambiar(id) {
+                    it.copy(
+                        titulo = info.titulo.ifBlank { "Video" }, miniatura = info.miniatura, altura = op.altura, kbps = op.kbps,
+                        infoArchivo = info.infoArchivo, mensaje = "",
+                    )
+                }
+            }
+
             while (true) {
                 if (interrumpida(id, dir)) return
                 val t = buscar(id) ?: return
+                val archivoInfo = File(t.infoArchivo)
+                val usarInfo = t.infoArchivo.isNotBlank() && archivoInfo.isFile &&
+                    System.currentTimeMillis() - archivoInfo.lastModified() < VIGENCIA_INFO_MS
                 cambiar(id) { it.copy(estado = Estado.DESCARGANDO, etaSeg = 0) }
                 var ultimaActualizacion = 0L
                 try {
                     Motor.error?.let { throw IllegalStateException(it) }
-                    YoutubeDL.getInstance().execute(request = construir(t, dir), processId = id, callback = { prog, eta, linea ->
-                        val ahora = System.currentTimeMillis()
-                        val procesando = linea.contains("[Merger]") || linea.contains("[ExtractAudio]") || linea.contains("[EmbedThumbnail]")
-                        if (procesando) {
-                            cambiar(id) { it.copy(estado = Estado.PROCESANDO, mensaje = "Uniendo y preparando el archivo…", progreso = 100f) }
-                        } else if (prog >= 0 && ahora - ultimaActualizacion > 400) {
-                            ultimaActualizacion = ahora
-                            cambiar(id, guardar = false) { it.copy(progreso = prog, etaSeg = eta, mensaje = "") }
-                        }
-                    })
+                    val peticion = construir(t, dir, usarInfo)
+                    Motor.ocupado {
+                        YoutubeDL.getInstance().execute(request = peticion, processId = id, callback = { prog, eta, linea ->
+                            val ahora = System.currentTimeMillis()
+                            val procesando = linea.contains("[Merger]") || linea.contains("[ExtractAudio]") || linea.contains("[EmbedThumbnail]")
+                            if (procesando) {
+                                cambiar(id) { it.copy(estado = Estado.PROCESANDO, mensaje = "Uniendo y preparando el archivo…", progreso = 100f) }
+                            } else if (prog >= 0 && ahora - ultimaActualizacion > 400) {
+                                ultimaActualizacion = ahora
+                                cambiar(id, guardar = false) { it.copy(progreso = prog, etaSeg = eta, mensaje = "") }
+                            }
+                        })
+                    }
                     if (interrumpida(id, dir)) return
                     terminar(id, dir)
                     return
                 } catch (e: Throwable) {
                     if (interrumpida(id, dir)) return
+                    // Si falló usando la información guardada, se descarta y se vuelve a intentar leyendo la página.
+                    if (usarInfo && !sinInfo) {
+                        sinInfo = true
+                        borrarInfo(t.infoArchivo)
+                        cambiar(id) { it.copy(infoArchivo = "") }
+                        continue
+                    }
                     val texto = e.message ?: ""
                     if (esTemporal(texto) && intentos < MAX_REINTENTOS) {
                         intentos++
@@ -174,7 +228,8 @@ object Gestor {
         }
         if (cancelar) {
             dir.deleteRecursively()
-            cambiar(id) { it.copy(estado = Estado.CANCELADO, mensaje = "Descarga cancelada.", progreso = 0f, etaSeg = 0) }
+            buscar(id)?.let { borrarInfo(it.infoArchivo) }
+            cambiar(id) { it.copy(estado = Estado.CANCELADO, mensaje = "Descarga cancelada.", progreso = 0f, etaSeg = 0, infoArchivo = "") }
             return true
         }
         if (pausar) {
@@ -192,14 +247,25 @@ object Gestor {
             ?: throw IllegalStateException("No se encontró el archivo descargado.")
         val uri = Guardado.guardar(app, archivo, Ajustes.destino)
         dir.deleteRecursively()
-        cambiar(id) { it.copy(estado = Estado.COMPLETADO, mensaje = "Guardado: ${archivo.name}", archivo = archivo.name, uriFinal = uri, progreso = 100f, etaSeg = 0) }
+        buscar(id)?.let { borrarInfo(it.infoArchivo) }
+        cambiar(id) {
+            it.copy(
+                estado = Estado.COMPLETADO, mensaje = "Guardado: ${archivo.name}", archivo = archivo.name, uriFinal = uri,
+                progreso = 100f, etaSeg = 0, infoArchivo = "",
+            )
+        }
     }
 
     // ------------------------------------------------------------------ yt-dlp
 
-    private fun construir(t: Tarea, dir: File): YoutubeDLRequest {
+    private fun construir(t: Tarea, dir: File, usarInfo: Boolean): YoutubeDLRequest {
         val r = YoutubeDLRequest(t.url)
         Motor.preparar(r, t.url)
+        // Con la información ya leída no se vuelve a consultar la página (ahorra varios segundos).
+        // Si esos enlaces ya no sirven, yt-dlp vuelve solo a la página del video.
+        if (usarInfo) r.addOption("--load-info-json", t.infoArchivo)
+        if (Ajustes.turbo) r.addOption("-N", "8")                 // varias partes del archivo a la vez
+        r.addOption("--throttled-rate", "100K")                   // si el sitio frena la descarga, pide un enlace nuevo
         r.addOption("--no-playlist")
         r.addOption("--no-mtime")
         r.addOption("--windows-filenames")
@@ -239,6 +305,20 @@ object Gestor {
 
     private fun carpetaDe(id: String) = File(app.filesDir, "parciales/$id")
 
+    private fun borrarInfo(ruta: String) {
+        if (ruta.isNotBlank()) try { File(ruta).delete() } catch (_: Throwable) {}
+    }
+
+    /** Al abrir la app: borra las informaciones guardadas que ya no usa ninguna descarga o que ya caducaron. */
+    private fun limpiarInfos() {
+        try {
+            val enUso = _tareas.value.map { it.infoArchivo }.filter { it.isNotBlank() }.toSet()
+            File(app.filesDir, "info").listFiles()?.forEach {
+                if (it.absolutePath !in enUso || System.currentTimeMillis() - it.lastModified() > VIGENCIA_INFO_MS) it.delete()
+            }
+        } catch (_: Throwable) {}
+    }
+
     // ------------------------------------------------------------------ estado y persistencia
 
     private fun buscar(id: String) = _tareas.value.firstOrNull { it.id == id }
@@ -258,7 +338,7 @@ object Gestor {
                 put("id", t.id); put("url", t.url); put("titulo", t.titulo); put("miniatura", t.miniatura)
                 put("esAudio", t.esAudio); put("altura", t.altura); put("kbps", t.kbps); put("formatoAudio", t.formatoAudio)
                 put("estado", t.estado.name); put("progreso", t.progreso.toDouble()); put("mensaje", t.mensaje)
-                put("archivo", t.archivo); put("uriFinal", t.uriFinal)
+                put("archivo", t.archivo); put("uriFinal", t.uriFinal); put("infoArchivo", t.infoArchivo)
             })
             val tmp = File(app.filesDir, "cola.json.tmp")
             tmp.writeText(arr.toString())
@@ -283,6 +363,7 @@ object Gestor {
                     esAudio = o.optBoolean("esAudio"), altura = o.optInt("altura"), kbps = o.optInt("kbps"),
                     formatoAudio = o.optString("formatoAudio", "mp3"), estado = estado, progreso = o.optDouble("progreso", 0.0).toFloat(),
                     mensaje = mensaje, archivo = o.optString("archivo"), uriFinal = o.optString("uriFinal"),
+                    infoArchivo = o.optString("infoArchivo"),
                 )
             }
             _tareas.value = lista

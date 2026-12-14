@@ -40,7 +40,10 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
@@ -66,6 +69,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -143,6 +148,7 @@ private fun PestanaDescargar(vm: PrincipalVM) {
     var enlace by remember { mutableStateOf("") }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val cola = tareas.filter { it.estado != Estado.COMPLETADO }
+    val copiado by vm.portapapeles.collectAsStateWithLifecycle()
 
     fun ir() { if (enlace.isNotBlank()) { vm.recibirEnlace(enlace); enlace = "" } }
 
@@ -184,6 +190,23 @@ private fun PestanaDescargar(vm: PrincipalVM) {
                     if (enlace.isBlank()) Icons.Default.ContentPaste else Icons.Default.ArrowForward,
                     if (enlace.isBlank()) "Pegar" else "Analizar", tint = MaterialTheme.colorScheme.onPrimary,
                 )
+            }
+        }
+
+        copiado?.let { url ->
+            Row(
+                Modifier.fillMaxWidth().padding(20.dp, 0.dp, 20.dp, 6.dp).clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.ContentPaste, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Enlace copiado", fontSize = 12.sp, color = suave)
+                    Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                }
+                TextButton(onClick = { vm.recibirEnlace(url) }) { Text("Descargar", fontWeight = FontWeight.Bold) }
+                IconButton(onClick = { vm.descartarPortapapeles() }) { Icon(Icons.Default.Close, "Descartar", tint = suave) }
             }
         }
 
@@ -242,7 +265,7 @@ private fun TarjetaTarea(t: Tarea) {
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(t.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(t.titulo.ifBlank { "Leyendo el enlace…" }, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Pastilla(t.estado)
@@ -398,6 +421,17 @@ private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
         Fila("Descargas a la vez", "${Ajustes.maxSimultaneas}", Icons.Default.Tune) { dialogo = "simultaneas" }
         Fila("Formato de audio", Ajustes.formatoAudio.uppercase(), Icons.Default.MusicNote) { dialogo = "audio" }
 
+        Seccion("Velocidad")
+        FilaInterruptor(
+            "Descarga con un toque", "Al compartir, empieza sola con tu calidad favorita, sin preguntar",
+            Ajustes.unToque, Icons.Default.FlashOn,
+        ) { Ajustes.ponerUnToque(it) }
+        Fila("Calidad favorita", Ajustes.textoFavorita, Icons.Default.HighQuality) { dialogo = "favorita" }
+        FilaInterruptor(
+            "Descarga acelerada", "Baja varias partes a la vez cuando la página lo permite",
+            Ajustes.turbo, Icons.Default.Speed,
+        ) { Ajustes.ponerTurbo(it) }
+
         Seccion("Apariencia")
         Fila("Tema", nombreTema, Icons.Default.DarkMode) { dialogo = "tema" }
 
@@ -427,7 +461,7 @@ private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
         }
 
         Seccion("Información")
-        Fila("Abyssal", "v0.4", Icons.Default.Info) {}
+        Fila("Abyssal", "v0.5", Icons.Default.Info) {}
     }
 
     when (dialogo) {
@@ -441,6 +475,17 @@ private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
         "audio" -> DialogoOpciones(
             "Formato de audio", listOf("mp3" to "MP3", "m4a" to "M4A"), Ajustes.formatoAudio, { dialogo = "" },
         ) { Ajustes.ponerFormatoAudio(it) }
+        "favorita" -> DialogoOpciones(
+            "Calidad favorita",
+            listOf(
+                "v360" to "Video · 360p", "v480" to "Video · 480p", "v720" to "Video · 720p", "v1080" to "Video · 1080p",
+                "v0" to "Video · la mejor disponible", "a128" to "Audio · 128 kbps", "a192" to "Audio · 192 kbps", "a320" to "Audio · 320 kbps",
+            ),
+            if (Ajustes.favAudio) "a${Ajustes.favKbps}" else "v${Ajustes.favAltura}", { dialogo = "" },
+        ) { v ->
+            val n = v.drop(1).toInt()
+            if (v.startsWith("a")) Ajustes.ponerFavorita(true, Ajustes.favAltura, n) else Ajustes.ponerFavorita(false, n, Ajustes.favKbps)
+        }
         "tema" -> DialogoOpciones(
             "Tema", listOf("dark" to "Oscuro", "light" to "Claro", "system" to "Sistema"), Ajustes.tema, { dialogo = "" },
         ) { Ajustes.ponerTema(it) }
@@ -466,6 +511,28 @@ private fun Fila(titulo: String, valor: String, icono: ImageVector, alPulsar: ()
         Text(titulo, modifier = Modifier.weight(1f), fontSize = 15.sp)
         if (valor.isNotBlank()) Text(valor, color = suave, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).width(130.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         Icon(Icons.Default.ChevronRight, null, tint = suave, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun FilaInterruptor(titulo: String, detalle: String, valor: Boolean, icono: ImageVector, alCambiar: (Boolean) -> Unit) {
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().clickable { alCambiar(!valor) }.padding(24.dp, 12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icono, null, tint = suave, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(titulo, fontSize = 15.sp)
+            Text(detalle, fontSize = 12.sp, color = suave)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = valor, onCheckedChange = alCambiar,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = MaterialTheme.colorScheme.secondary,
+            ),
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 package com.descargador.media
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -29,6 +30,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Cookies.refrescar(this)
+    }
+
+    /** Android solo deja leer el portapapeles cuando la app tiene el foco: aquí se detecta un enlace recién copiado. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        try {
+            val cm = getSystemService(ClipboardManager::class.java)
+            val texto = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            vm.portapapelesCambio(texto)
+        } catch (_: Throwable) {}
     }
 
     private fun pedirPermisoNotificaciones() {
