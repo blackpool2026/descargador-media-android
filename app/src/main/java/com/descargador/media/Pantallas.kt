@@ -436,12 +436,16 @@ private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
         Fila("Tema", nombreTema, Icons.Default.DarkMode) { dialogo = "tema" }
 
         Seccion("Cuenta")
-        Fila(
-            "Cuenta de YouTube", if (Cookies.conectada) "Sesión guardada" else "No conectada", Icons.Default.AccountCircle,
-        ) { ctx.startActivity(Intent(ctx, LoginYoutubeActivity::class.java)) }
-        if (Cookies.conectada) Fila("Quitar sesión de YouTube", "", Icons.Default.Close) { Cookies.borrar(ctx) }
+        Cookies.SITIOS.forEach { sitio ->
+            Fila(
+                "Cuenta de ${sitio.nombre}", if (Cookies.conectada(sitio.id)) "Sesión guardada" else "No conectada", Icons.Default.AccountCircle,
+            ) {
+                if (Cookies.conectada(sitio.id)) dialogo = "cuenta:${sitio.id}"
+                else ctx.startActivity(Intent(ctx, LoginYoutubeActivity::class.java).putExtra("sitio", sitio.id))
+            }
+        }
         Text(
-            "Si YouTube dice que debes iniciar sesión o confirmar que no eres un robot, inicia sesión aquí (mejor con una cuenta secundaria).",
+            "Si un video dice que debes iniciar sesión (YouTube, Facebook, Instagram…), entra aquí con tu cuenta (mejor una secundaria) y vuelve a intentarlo.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp, 0.dp, 24.dp, 4.dp),
         )
 
@@ -461,7 +465,7 @@ private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
         }
 
         Seccion("Información")
-        Fila("Abyssal", "v0.5.1", Icons.Default.Info) {}
+        Fila("Abyssal", "v0.6", Icons.Default.Info) {}
     }
 
     when (dialogo) {
@@ -489,6 +493,15 @@ private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
         "tema" -> DialogoOpciones(
             "Tema", listOf("dark" to "Oscuro", "light" to "Claro", "system" to "Sistema"), Ajustes.tema, { dialogo = "" },
         ) { Ajustes.ponerTema(it) }
+        else -> if (dialogo.startsWith("cuenta:")) {
+            val sitio = Cookies.sitio(dialogo.removePrefix("cuenta:"))
+            if (sitio != null) DialogoOpciones(
+                "Cuenta de ${sitio.nombre}", listOf("renovar" to "Volver a iniciar sesión", "quitar" to "Quitar sesión"), "", { dialogo = "" },
+            ) { v ->
+                if (v == "renovar") ctx.startActivity(Intent(ctx, LoginYoutubeActivity::class.java).putExtra("sitio", sitio.id))
+                else Cookies.borrar(ctx, sitio)
+            }
+        }
     }
 }
 

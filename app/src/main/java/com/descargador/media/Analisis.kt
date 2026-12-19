@@ -183,8 +183,11 @@ object Analisis {
         val m = (mensaje ?: "").lowercase()
         return when {
             "unsupported url" in m -> "Este enlace no es de un video compatible."
+            ("cookies" in m || "login required" in m || "registered users" in m || "log in" in m || "rate-limit" in m ||
+                "empty media response" in m || "restricted" in m) && "youtube" !in m ->
+                "Este video pide iniciar sesión. Ve a Ajustes → Cuenta, inicia sesión en el sitio (Facebook, Instagram…) y vuelve a intentarlo."
             "not a bot" in m || "confirm you" in m || "sign in" in m ->
-                "YouTube pide comprobar que no eres un robot. Ve a Ajustes → Cuenta de YouTube e inicia sesión (mejor con una cuenta secundaria)."
+                "YouTube pide comprobar que no eres un robot. Ve a Ajustes → Cuenta, inicia sesión en YouTube (mejor con una cuenta secundaria)."
             "private" in m || "login" in m -> "El video es privado o pide iniciar sesión."
             "unavailable" in m || "removed" in m -> "El video no está disponible."
             "network" in m || "timed out" in m || "unable to download" in m || "resolve" in m -> "No se pudo conectar. Revisa tu internet."

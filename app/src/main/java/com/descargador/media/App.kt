@@ -55,7 +55,10 @@ object Motor {
     fun preparar(req: YoutubeDLRequest, url: String) {
         if (url.contains("youtube.com", true) || url.contains("youtu.be", true)) {
             req.addOption("--extractor-args", "youtube:player_client=default,android_vr")
-            val cookies = Cookies.archivo(contexto)
+        }
+        // Si hay una sesión guardada para el sitio del enlace (YouTube, Facebook, Instagram…), se usa.
+        Cookies.sitioDe(url)?.let { sitio ->
+            val cookies = Cookies.archivo(contexto, sitio)
             if (cookies.isFile) req.addOption("--cookies", cookies.absolutePath)
         }
     }

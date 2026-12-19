@@ -14,17 +14,18 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 
-/** Navegador interno para iniciar sesión en YouTube y guardar la sesión para las descargas. */
+/** Navegador interno para iniciar sesión en un sitio (YouTube, Facebook, Instagram…) y guardar la sesión para las descargas. */
 class LoginYoutubeActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val sitio = Cookies.sitio(intent?.getStringExtra("sitio")) ?: Cookies.SITIOS.first()
         val raiz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0E0E10")) }
         val barra = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(24, 64, 24, 16); setBackgroundColor(Color.parseColor("#18181B"))
         }
         val ayuda = TextView(this).apply {
-            text = "1) Inicia sesión en YouTube (mejor con una cuenta secundaria).\n2) Cuando veas tu cuenta, pulsa «Guardar sesión»."
+            text = "1) Inicia sesión en ${sitio.nombre} (mejor con una cuenta secundaria).\n2) Cuando veas tu cuenta, pulsa «Guardar sesión»."
             setTextColor(Color.WHITE); textSize = 13f
         }
         val boton = Button(this).apply { text = "Guardar sesión"; setBackgroundColor(Color.parseColor("#E8E4DA")); setTextColor(Color.parseColor("#0B0B0C")) }
@@ -38,10 +39,10 @@ class LoginYoutubeActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.webViewClient = WebViewClient()
-        web.loadUrl("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F")
+        web.loadUrl(sitio.loginUrl)
 
         boton.setOnClickListener {
-            if (Cookies.guardarDesdeWebView(this)) {
+            if (Cookies.guardarDesdeWebView(this, sitio)) {
                 Toast.makeText(this, "Sesión guardada.", Toast.LENGTH_LONG).show()
                 finish()
             } else {
