@@ -110,7 +110,9 @@ object Analisis {
         val duracion = json.optLong("duration", 0L)
         val formatos = json.optJSONArray("formats")
 
-        data class F(val altura: Int, val soloVideo: Boolean, val peso: Long, val exacto: Boolean)
+        data class F(
+            val lado: Int, val etiqueta: String, val id: String, val soloVideo: Boolean, val peso: Long, val exacto: Boolean, val avc: Boolean,
+        )
 
         val videos = mutableListOf<F>()
         var mejorAudio = 0L
@@ -119,25 +121,46 @@ object Analisis {
                 val f = formatos.optJSONObject(i) ?: continue
                 val vcodec = f.optString("vcodec", "unknown")
                 val acodec = f.optString("acodec", "unknown")
-                val altura = f.optInt("height", 0)
+                val id = f.optString("format_id", "")
+                val alto = f.optInt("height", 0)
+                val ancho = f.optInt("width", 0)
+                // La calidad ("720p") es el lado corto: en un video vertical (reels, TikTok) la altura real es mucho mayor.
+                var lado = if (alto > 0 && ancho > 0) minOf(alto, ancho) else alto
+                var etiqueta = ""
+                if (lado <= 0 && vcodec != "none") {
+                    // Facebook y otras páginas a veces no dicen la altura: se deduce de la nota ("720p") o del nombre (hd/sd).
+                    val nota = f.optString("format_note", "") + " " + f.optString("resolution", "") + " " + f.optString("format", "")
+                    val m = Regex("""(\d{3,4})p""").find(nota)
+                    val x = Regex("""(\d{3,4})x(\d{3,4})""").find(nota)
+                    when {
+                        m != null -> lado = m.groupValues[1].toInt()
+                        x != null -> lado = minOf(x.groupValues[1].toInt(), x.groupValues[2].toInt())
+                        id.contains("hd", true) || nota.contains("hd", true) -> { lado = 720; etiqueta = "HD" }
+                        id.contains("sd", true) || nota.contains("sd", true) -> { lado = 360; etiqueta = "SD" }
+                    }
+                }
                 var peso = f.optLong("filesize", 0L)
-                var exacto = peso > 0
+                val exacto = peso > 0
                 if (peso <= 0) peso = f.optLong("filesize_approx", 0L)
                 if (peso <= 0 && duracion > 0) {
                     val tbr = f.optDouble("tbr", 0.0)
                     if (tbr > 0) peso = (tbr * duracion * 125).toLong()   // kbit/s → bytes
                 }
-                val tieneVideo = vcodec != "none" && altura > 0
+                val tieneVideo = vcodec != "none" && lado > 0
                 val tieneAudio = acodec != "none"
-                if (tieneVideo) videos += F(altura, !tieneAudio, peso, exacto)
-                else if (tieneAudio && peso > mejorAudio) mejorAudio = peso
+                if (tieneVideo) videos += F(lado, etiqueta, id, !tieneAudio, peso, exacto, vcodec.startsWith("avc"))
+                else if (vcodec == "none" && tieneAudio && peso > mejorAudio) mejorAudio = peso
             }
         }
-        val porAltura = videos.groupBy { it.altura }.toSortedMap()
-        val opciones = porAltura.map { (altura, lista) ->
-            val mejor = lista.maxByOrNull { it.peso }!!
+        val porLado = videos.groupBy { it.lado }.toSortedMap()
+        val opciones = porLado.map { (lado, lista) ->
+            // Dentro de cada calidad: se prefiere H.264 (suena y se ve en todos los teléfonos) y, si no, el más pesado.
+            val mejor = lista.sortedWith(compareBy<F>({ !it.avc }, { -it.peso })).first()
             val total = if (mejor.peso > 0) mejor.peso + (if (mejor.soloVideo) mejorAudio else 0L) else 0L
-            Opcion("${altura}p", esAudio = false, altura = altura, pesoBytes = total, aproximado = !(mejor.exacto && (!mejor.soloVideo || mejorAudio > 0)))
+            Opcion(
+                mejor.etiqueta.ifBlank { "${lado}p" }, esAudio = false, altura = lado, pesoBytes = total,
+                aproximado = !(mejor.exacto && (!mejor.soloVideo || mejorAudio > 0)), formatoId = mejor.id, conAudio = !mejor.soloVideo,
+            )
         }.ifEmpty { listOf(Opcion("Mejor calidad", esAudio = false, altura = 0)) }
 
         return InfoVideo(

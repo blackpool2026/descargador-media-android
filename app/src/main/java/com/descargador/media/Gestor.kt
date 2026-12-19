@@ -52,7 +52,7 @@ object Gestor {
         val tarea = Tarea(
             id = UUID.randomUUID().toString(), url = info.url, titulo = info.titulo, miniatura = info.miniatura,
             esAudio = opcion.esAudio, altura = opcion.altura, kbps = opcion.kbps, formatoAudio = Ajustes.formatoAudio,
-            infoArchivo = info.infoArchivo,
+            infoArchivo = info.infoArchivo, formatoId = opcion.formatoId, conAudio = opcion.conAudio,
         )
         _tareas.update { it + tarea }
         guardarCola()
@@ -161,7 +161,7 @@ object Gestor {
                 cambiar(id) {
                     it.copy(
                         titulo = info.titulo.ifBlank { "Video" }, miniatura = info.miniatura, altura = op.altura, kbps = op.kbps,
-                        infoArchivo = info.infoArchivo, mensaje = "",
+                        infoArchivo = info.infoArchivo, formatoId = op.formatoId, conAudio = op.conAudio, mensaje = "",
                     )
                 }
             }
@@ -202,6 +202,11 @@ object Gestor {
                         continue
                     }
                     val texto = e.message ?: ""
+                    // Si ese formato exacto ya no existe al volver a leer la página, se elige por calidad.
+                    if (t.formatoId.isNotBlank() && "format is not available" in texto.lowercase()) {
+                        cambiar(id) { it.copy(formatoId = "", conAudio = false) }
+                        continue
+                    }
                     if (esTemporal(texto) && intentos < MAX_REINTENTOS) {
                         intentos++
                         cambiar(id) { it.copy(mensaje = "Reintentando con un enlace nuevo ($intentos/$MAX_REINTENTOS)…", etaSeg = 0) }
@@ -283,9 +288,13 @@ object Gestor {
             r.addOption("--embed-thumbnail")
         } else {
             val h = t.altura
-            val formato = if (h > 0)
-                "bv*[height<=$h][vcodec^=avc]+ba[ext=m4a]/bv*[height<=$h]+ba/b[height<=$h]/b"
-            else "bv*[vcodec^=avc]+ba[ext=m4a]/bv*+ba/b"
+            val formato = when {
+                // El formato exacto que se eligió en la lista (funciona igual en videos verticales y en páginas sin altura).
+                t.formatoId.isNotBlank() && t.conAudio -> "${t.formatoId}/b"
+                t.formatoId.isNotBlank() -> "${t.formatoId}+ba[ext=m4a]/${t.formatoId}+ba/${t.formatoId}/b"
+                h > 0 -> "bv*[height<=$h][vcodec^=avc]+ba[ext=m4a]/bv*[height<=$h]+ba/bv*[width<=$h]+ba/b[height<=$h]/b[width<=$h]/b"
+                else -> "bv*[vcodec^=avc]+ba[ext=m4a]/bv*+ba/b"
+            }
             r.addOption("-f", formato)
             r.addOption("--merge-output-format", "mp4")
         }
@@ -338,7 +347,7 @@ object Gestor {
                 put("id", t.id); put("url", t.url); put("titulo", t.titulo); put("miniatura", t.miniatura)
                 put("esAudio", t.esAudio); put("altura", t.altura); put("kbps", t.kbps); put("formatoAudio", t.formatoAudio)
                 put("estado", t.estado.name); put("progreso", t.progreso.toDouble()); put("mensaje", t.mensaje)
-                put("archivo", t.archivo); put("uriFinal", t.uriFinal); put("infoArchivo", t.infoArchivo)
+                put("archivo", t.archivo); put("uriFinal", t.uriFinal); put("infoArchivo", t.infoArchivo); put("formatoId", t.formatoId); put("conAudio", t.conAudio)
             })
             val tmp = File(app.filesDir, "cola.json.tmp")
             tmp.writeText(arr.toString())
@@ -363,7 +372,7 @@ object Gestor {
                     esAudio = o.optBoolean("esAudio"), altura = o.optInt("altura"), kbps = o.optInt("kbps"),
                     formatoAudio = o.optString("formatoAudio", "mp3"), estado = estado, progreso = o.optDouble("progreso", 0.0).toFloat(),
                     mensaje = mensaje, archivo = o.optString("archivo"), uriFinal = o.optString("uriFinal"),
-                    infoArchivo = o.optString("infoArchivo"),
+                    infoArchivo = o.optString("infoArchivo"), formatoId = o.optString("formatoId"), conAudio = o.optBoolean("conAudio"),
                 )
             }
             _tareas.value = lista

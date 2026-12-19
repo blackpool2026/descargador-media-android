@@ -461,7 +461,7 @@ private fun PestanaAjustes(alElegirCarpeta: (Uri) -> Unit) {
         }
 
         Seccion("Información")
-        Fila("Abyssal", "v0.5", Icons.Default.Info) {}
+        Fila("Abyssal", "v0.5.1", Icons.Default.Info) {}
     }
 
     when (dialogo) {

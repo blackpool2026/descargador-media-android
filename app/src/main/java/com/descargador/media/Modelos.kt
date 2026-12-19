@@ -24,6 +24,10 @@ data class Opcion(
     val kbps: Int = 0,
     val pesoBytes: Long = 0L,
     val aproximado: Boolean = true,
+    /** Formato exacto de la página que corresponde a esta calidad (así se descarga justo lo que se eligió). */
+    val formatoId: String = "",
+    /** true si ese formato ya trae el audio incluido (no hay que unirle otro). */
+    val conAudio: Boolean = false,
 ) {
     val textoPeso get() = if (pesoBytes <= 0) "peso desconocido" else (if (aproximado) "≈ " else "") + Formato.peso(pesoBytes)
 }
@@ -55,6 +59,8 @@ data class Tarea(
     val archivo: String = "",
     val uriFinal: String = "",
     val infoArchivo: String = "",
+    val formatoId: String = "",
+    val conAudio: Boolean = false,
 )
 
 object Formato {
